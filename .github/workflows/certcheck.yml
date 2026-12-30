@@ -1,0 +1,36 @@
+
+name: certcheck
+on:
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: windows-latest
+    steps:
+      - name: version
+        shell: powershell
+        run: |
+          "===VERSION==="
+          "$($PSVersionTable.PSVersion) | $((Get-CimInstance Win32_OperatingSystem).Caption) | $((Get-CimInstance Win32_OperatingSystem).Version)"
+      - name: lab certs
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach ($d in @(@{n='portal.northwind.local';days=3},@{n='api.northwind.local';days=9},@{n='intranet.northwind.local';days=300})) {
+            New-SelfSignedCertificate -DnsName $d.n -CertStoreLocation Cert:\LocalMachine\My -NotAfter (Get-Date).AddDays($d.days) -FriendlyName $d.n | Out-Null
+          }
+          "===STORE==="
+          (Get-ChildItem Cert:\LocalMachine\My | Measure-Object).Count
+      - name: one liner
+        shell: powershell
+        run: |
+          "===CMD1==="
+          Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.NotAfter -lt (Get-Date).AddDays(30) } | Select-Object Subject, NotAfter | Sort-Object NotAfter | Format-Table -AutoSize | Out-String
+          "===END1==="
+      - name: remote sweep
+        shell: powershell
+        run: |
+          Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Null
+          $env:COMPUTERNAME | Set-Content servers.txt
+          "===CMD2==="
+          Invoke-Command -ComputerName (Get-Content servers.txt) -ScriptBlock { Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.NotAfter -lt (Get-Date).AddDays(30) } } | Sort-Object NotAfter | Format-Table -AutoSize | Out-String
+          "===END2==="
