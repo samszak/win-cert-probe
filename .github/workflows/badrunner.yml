@@ -1,0 +1,8 @@
+name: badrunner
+on:
+  workflow_dispatch:
+jobs:
+  b:
+    runs-on: no-such-runner-xyz
+    steps:
+      - run: echo hi
